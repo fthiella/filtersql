@@ -27,6 +27,11 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+pydantic = ["pydantic>=2"]
+examples = ["flask>=3.0"]
+dev = ["pytest", "pydantic>=2", "flask>=3.0"]
+
 [project.urls]
 Homepage = "https://filtersql.org"
 Repository = "https://github.com/fthiella/filtersql"

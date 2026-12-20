@@ -2,6 +2,8 @@
 """
 Cookbook: filtersql + Pandas + DuckDB
 Query DataFrame with SQL using filtersql
+
+    pip install "filtersql>=1.3.4" pandas duckdb
 """
 
 import pandas as pd
@@ -88,4 +90,4 @@ result = query_to_df({
     'columns': ['first_name', 'last_name', 'age'],
     'filters': ai_filters
 })
-print(result)
+print(result)

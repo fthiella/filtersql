@@ -14,7 +14,7 @@ result, answer) and sees the policy's error messages.
 
 Setup
 -----
-    pip install "filtersql>=1.3.1" langchain langchain-google-genai
+    pip install "filtersql>=1.3.4" langchain langchain-google-genai python-dotenv
 
 Any provider works: install its `langchain-<provider>` package and set
 LANGCHAIN_MODEL to "<provider>:<model name>". This is not MODEL: the
@@ -109,7 +109,9 @@ ds = filtersql.Datasource(
 # ============================================================================
 # The arguments are the model's whole vocabulary: filters, nothing else. It
 # cannot pick the table, the action, or raw SQL. Numbers go in as strings
-# ("50"); SQLite compares them numerically against an integer column.
+# ("50"); SQLite compares them numerically against an integer column. That is
+# SQLite behaviour: on other databases the driver may reject a text bind
+# against an integer column, so type `value` as int | float | str there.
 
 class Filter(BaseModel):
     field: str
@@ -146,7 +148,7 @@ def search_users(
             filters=payload,
             limit={"length": MAX_ROWS},
         )
-    except (filtersql.ValidationError, filtersql.InvalidIdentifierError) as e:
+    except filtersql.ValidationError as e:  # includes InvalidIdentifierError
         return [f"Rejected by policy: {e}"]
 
     rows = conn.execute(query, params).fetchall()

@@ -1,63 +1,57 @@
 # -*- coding: utf-8 -*-
 """
-DataTables + filtersql + parseDatatableArgs
+DataTables + filtersql + parseDatatableArgs (schema-driven)
 ==============================================================
-Demonstrates secure server-side processing using filtersql allowlists
-and server-side tenant scoping.
+Demonstrates secure server-side processing using a shared schema,
+filtersql allowlists, and server-side tenant scoping.
 """
 
 from flask import Flask, request, jsonify, render_template
 import os
 import sqlite3
-from filtersql import filtersql
+from filtersql import filtersql, FilterSQLError
 from filtersql.utils import parseDatatableArgs
+from schemas import SCHEMAS, public_schema, scope_for
 
 app = Flask(__name__)
 DB_FILE = 'demo.db'
-
-# ============================================================================
-# DATASET COLUMNS & SECURITY POLICY
-# ============================================================================
-
-COLUMNS = [
-    {'field': 'id'},
-    {'field': 'first_name'},
-    {'field': 'last_name'},
-    {'field': 'email'},
-    {'field': 'age'},
-    {'field': 'status'},
-    {'field': 'role'},
-]
-
-# Exact allowlist of columns clients are permitted to filter or sort by
-ALLOWED_COLUMNS = {col['field'] for col in COLUMNS}
-
-# Server-side multi-tenant boundary (never trusted from the client payload)
 TENANT_ID = 42
+MAX_DT_LENGTH = 10_000
 
 def get_db():
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
     return conn
 
-# ============================================================================
-# DATATABLES ENDPOINT
-# ============================================================================
 
 @app.route('/')
 def index():
     return render_template('index.html')
 
-# DataTables uses length=-1 to mean "All". filtersql rejects non-positive
-# limits (limit 0, -1 is nonsense), so we cap "All" at the server's max
-# page size. Keep in sync with filtersql.MAX_LIMIT_LENGTH.
-MAX_DT_LENGTH = 10_000
 
-@app.route('/api/users')
-def api_users():
+@app.route('/api/<source>/schema', methods=['GET'])
+def api_schema(source):
+    schema = SCHEMAS.get(source)
+    if not schema:
+        return jsonify({'status': 'error', 'message': 'Unknown source'}), 404
+    return jsonify(public_schema(source, schema))
+
+
+@app.route('/api/<source>')
+def api_datatables(source):
+    schema = SCHEMAS.get(source)
+    if not schema or 'select' not in schema.get('actions', []):
+        return jsonify({'error': 'Source not allowed'}), 403
+
+    fields = schema['fields']
+    pk = schema['pk']
+    fields_by_name = {f['field']: f for f in fields}
+    allowed_columns = set(fields_by_name)
+    scope = scope_for(schema, TENANT_ID)   # None only for a table that declares scope_column=None
+
     dt = parseDatatableArgs(request.args)
 
-    # 1. Numeric args: reject garbage with 400, don't let int() crash.
+    # 1. Numeric args: reject garbage with 400.
     try:
         draw   = int(dt.get('draw',   1))
         start  = int(dt.get('start',  0))
@@ -65,91 +59,103 @@ def api_users():
     except (ValueError, TypeError):
         return jsonify({'error': "Invalid 'draw'/'start'/'length'"}), 400
 
-    # 2. Translate "All" (-1) to the max page size instead of failing.
+    # 2. Translate DataTables "All" (-1) to the max page size.
     if length < 0:
         length = MAX_DT_LENGTH
 
-    # The parser never fails, but the client controls the shape: a value that
-    # should be a dict can arrive as a string. Anything else is ignored.
     def _d(x):
         return x if isinstance(x, dict) else {}
 
     def _s(x):
         return x.strip() if isinstance(x, str) else ''
 
+    dt_columns = _d(dt.get('columns'))
+
+    # 3. Per-column filters (resolved by column 'data' name, not position)
     filters = []
-    for idx, col_data in _d(dt.get('columns')).items():
-        search_value = _s(_d(_d(col_data).get('search')).get('value'))
+    for _, col_data in dt_columns.items():
+        col_data = _d(col_data)
+        col_name = _s(col_data.get('data'))
+        field_cfg = fields_by_name.get(col_name)
+        if not field_cfg:
+            continue
+
+        search_value = _s(_d(col_data.get('search')).get('value'))
         if not search_value:
             continue
-        try:
-            if int(idx) < 0:
-                continue
-            field = COLUMNS[int(idx)]['field']
-        except (ValueError, IndexError):
-            continue
+
+        op = '=' if field_cfg.get('type') == 'select' else 'icontains'
         filters.append({
-            'field':    field,
-            'operator': 'icontains',
+            'field':    col_name,
+            'operator': op,
             'value':    search_value,
         })
 
+    # 4. Global search across text/select columns (not the primary key: typing
+    #    "1" should not match every id that contains a 1)
     global_search = _s(_d(dt.get('search')).get('value'))
     if global_search:
-        filters.append({
-            'or': [
-                {'field': 'first_name', 'operator': 'icontains', 'value': global_search},
-                {'field': 'last_name',  'operator': 'icontains', 'value': global_search},
-                {'field': 'email',      'operator': 'icontains', 'value': global_search},
-                {'field': 'status',     'operator': 'icontains', 'value': global_search},
-                {'field': 'role',       'operator': 'icontains', 'value': global_search},
-            ]
-        })
+        searchable = [f['field'] for f in fields
+                      if f.get('type') in ('text', 'select') and f['field'] != pk]
+        if searchable:
+            filters.append({
+                'or': [
+                    {'field': col, 'operator': 'icontains', 'value': global_search}
+                    for col in searchable
+                ]
+            })
 
+    # 5. Ordering (resolved via dt['columns'][col_idx]['data'])
+    #    parseDatatableArgs turns digit keys into ints, so look the column up
+    #    with an int: with a str key the lookup never matches.
     order = []
     for _, ord_info in _d(dt.get('order')).items():
         ord_info = _d(ord_info)
-        if 'column' not in ord_info:
-            continue  # malformed entry: skip it, do not default to column 0
         try:
-            col_idx = int(ord_info['column'])
-            if col_idx < 0:
-                continue
-            field = COLUMNS[col_idx]['field']
-        except (ValueError, TypeError, IndexError):
+            col_idx = int(ord_info.get('column'))
+        except (ValueError, TypeError):
             continue
+        col_data = _d(dt_columns.get(col_idx))
+        col_name = _s(col_data.get('data'))
+        if col_name not in fields_by_name:
+            continue
+
         direction = ord_info.get('dir', 'asc')
         if direction not in ('asc', 'desc'):
             direction = 'asc'
-        order.append({'field': field, 'order': direction})
+        order.append({'field': col_name, 'order': direction})
 
-    if not order:
-        order = [{'field': 'id', 'order': 'asc'}]
+    # The primary key breaks ties. Without it, rows with the same value in the
+    # sorted column can come back in a different order on each page, so a row
+    # can show up twice or never.
+    if pk not in {o['field'] for o in order}:
+        order.append({'field': pk, 'order': 'asc'})
 
+    # 6. Build parameterized queries via filtersql
     try:
         q_total, p_total = filtersql({
             'action': 'select',
-            'source': 'users',
+            'source': source,
             'columns': [{'field': 'COUNT(*) as total', 'raw': True}],
-        }, dbms='sqlite', scope={'tenant_id': TENANT_ID}, allow_raw_fields=True)
+        }, dbms='sqlite', allowed_sources={source}, scope=scope, allow_raw_fields=True)
 
         q_filtered, p_filtered = filtersql({
             'action': 'select',
-            'source': 'users',
+            'source': source,
             'columns': [{'field': 'COUNT(*) as total', 'raw': True}],
             'filters': filters,
-        }, dbms='sqlite', scope={'tenant_id': TENANT_ID}, allow_raw_fields=True)
+        }, dbms='sqlite', allowed_sources={source}, scope=scope, allow_raw_fields=True)
 
         q_data, p_data = filtersql({
             'action': 'select',
-            'source': 'users',
-            'columns': COLUMNS,
+            'source': source,
+            'columns': fields,
             'filters': filters,
             'order': order,
             'limit': {'start': start, 'length': length},
-        }, dbms='sqlite', scope={'tenant_id': TENANT_ID}, allowed_columns=ALLOWED_COLUMNS)
+        }, dbms='sqlite', allowed_sources={source}, scope=scope, allowed_columns=allowed_columns)
 
-    except (filtersql.ValidationError, filtersql.ConfigurationError) as e:
+    except FilterSQLError as e:
         return jsonify({'error': str(e)}), 400
 
     conn = get_db()
@@ -170,6 +176,10 @@ def api_users():
     finally:
         conn.close()
 
+
 if __name__ == '__main__':
-    # Flask's debugger allows code execution: enable it only on purpose.
-    app.run(debug=os.getenv('FILTERSQL_EXAMPLE_DEBUG', '').lower() in ('1', 'true', 'yes', 'on'), port=5000)
+    app.run(
+        debug=os.getenv('FILTERSQL_EXAMPLE_DEBUG', '').lower() in ('1', 'true', 'yes', 'on'),
+        use_reloader=False,
+        port=5000,
+    )

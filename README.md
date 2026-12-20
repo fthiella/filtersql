@@ -61,7 +61,7 @@ Same call from a payload, which is what a DataTables backend or a model should h
 query, values = filtersql.filtersql(payload, dbms="pg", placeholder="%s")
 ```
 
-`filtersql(**payload)` is not the same call. On an ordinary body it raises `TypeError`, but a client dict that contains a real parameter name (`scope`, `allowed_columns`, `raw_source`, `dbms`, ...) still binds it. A misspelled keyword (`allowed_column=`) raises `TypeError` instead of being ignored; a misspelled key *inside* the payload is ignored. Pass the payload as the first argument and the policy as named arguments.
+`filtersql(**payload)` is not the same call: `payload` is positional-only, so it always raises `TypeError`. The dangerous shape is `filtersql(payload, **client_dict)`: a client dict that contains a real parameter name (`scope`, `allowed_columns`, `raw_source`, `dbms`, ...) binds it silently. A misspelled keyword (`allowed_column=`) raises `TypeError` instead of being ignored; a misspelled key *inside* the payload is ignored. Pass the payload as the first argument and the policy as named arguments.
 
 ## Don't let the model write SQL
 
@@ -150,7 +150,7 @@ What it does not guarantee:
 - **`scope` is not authorization.** `{"tenant_id": 42}` lets anyone in that tenant read and write every row. If a row has an owner, put the owner in the scope.
 - **Without the two allowlists, the payload chooses the table, the columns and the action.** The database role is then your only boundary.
 - **Reads and writes share one allowlist.** A column the client may filter on is a column it may `SET`. Use a second Datasource, with a shorter `allowed_columns`, for writes.
-- **It does not cap resources.** There is no limit on the total number of filter nodes (depth is capped at 32 levels and `in` lists at 1 000 values, but a flat list can hold thousands of conditions), on `limit.start`, or on the length of a `regexp`. Put a statement timeout in front (`statement_timeout` on Postgres, `max_execution_time` on MySQL).
+- **It does not cap resources unless you ask.** Set `max_limit` to cap the rows of a `select()`: a payload without `limit` then gets the default page, and a `length` above the cap is rejected. There is no limit on the total number of filter nodes (depth is capped at 32 levels and `in` lists at 1 000 values, but a flat list can hold thousands of conditions), on `limit.start`, or on the length of a `regexp`. Put a statement timeout in front (`statement_timeout` on Postgres, `max_execution_time` on MySQL).
 - **`raw` and `raw_source` are your SQL.** They are not escaped. With a `%s` driver a literal percent sign in them must be written `%%`.
 
 Match is exact. `Name`, `name` and `users.name` are different strings. An output `alias` is not a column reference and is not checked. List a JSONB path as the client sends it: `attributes->>amount`. Scope columns do not have to be listed: a client cannot name them unless you list them, and can never set them (`insert` and `update` raise `ValidationError`).
@@ -161,7 +161,7 @@ Before a client can reach a Datasource:
 
 1. Set `allowed_sources` and `allowed_columns`. `scope` alone is not enough.
 2. Fix the action per endpoint. Do not read `action` from the body.
-3. Never call `filtersql(**request.json)`.
+3. Never unpack client JSON into the call: not `filtersql(**request.json)` and, above all, not `filtersql(payload, **request.json)`, which binds any policy name the client sends.
 4. Leave `allow_raw_fields`, `allow_raw_source` and `raw_source` off.
 5. Make `scope` the whole predicate (tenant and owner), not only the tenant.
 6. Build statements with `select()` or `where()`. `having()` on its own does not add `scope`.
@@ -214,7 +214,7 @@ where ("status" = ? and ("role" = ? or "age" >= ?) and not ("role" = ? and "stat
 | `regexp` / `iregexp` | the native operator. On SQLite `iregexp` is just `regexp`: there is no case-insensitive mode |
 | `fts` / `fts_query` | below. Anywhere else, `ValidationError` |
 
-The other names (`not_contains`, `istarts_with`, …) and the per-dialect SQL are in [SPECS.md](https://github.com/fthiella/filtersql/blob/main/SPECS.md).
+The other names (`not_contains`, `istarts_with`, …) and the per-dialect SQL are in [SPECS.md](https://github.com/fthiella/filtersql/blob/master/SPECS.md).
 
 JSONB on Postgres, cast included. The key is a SQL literal, not a parameter, so a backslash in it is rejected: doubling `\` would change the key on a modern Postgres.
 

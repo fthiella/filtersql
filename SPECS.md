@@ -1,6 +1,6 @@
-# filtersql JSON Payload Specification (v1.3.4)
+# filtersql JSON Payload Specification (v1.3.5)
 
-**Version**: 1.3.4
+**Version**: 1.3.5
 
 This document defines the formal, language-agnostic JSON payload specification for **filtersql**. Any implementation of this protocol (whether written in Python, Node.js, Go, Rust, or any other language) must accept and validate payloads conforming to this standard.
 
@@ -270,6 +270,7 @@ The following parameters are **not** part of the payload. They are set by the ap
 | `dbms` | SQL dialect. Canonical values (lowercase): `'pg'`, `'sqlite'`, `'mysql'`, `'duckdb'`, `'oracle'`. Input is case-insensitive; `'PG'` resolves to `'pg'`. Unrecognized names (e.g. `'postgres'`) raise `ConfigurationError`. **Required** by `filtersql()`. |
 | `placeholder` | Parameter marker used in generated SQL. Defaults per dialect (see below). |
 | `scope` | Dict of `field: value` conditions applied as `AND` predicates by `select`, `where`, `insert`, `update` and `delete`. Not included in a standalone `having` fragment. Server-side only. |
+| `max_limit` | Positive integer cap on `limit.length` for `select`. With it set, an absent `limit` applies the defaults (`length` = min(100, cap)) and a larger `length` raises `ValidationError`. `None` = no cap beyond `MAX_LIMIT_LENGTH`. |
 | `fts_language` | Language name spliced into `websearch_to_tsquery` (PostgreSQL only, default: `'english'`). A value containing a backslash is rejected. |
 | `allow_raw_fields` | If `false`, payloads containing `raw: true` raise `ConfigurationError`. |
 | `allow_raw_source` / `raw_source` | Enable a raw subquery as `source`. Must be explicitly opted in. |
@@ -290,7 +291,7 @@ The following parameters are **not** part of the payload. They are set by the ap
 
 When the placeholder contains `%` (the default on PostgreSQL and MySQL), every `%` the implementation splices into the SQL text — identifiers, JSONB keys, the FTS language — is written doubled (`%%`), because those drivers treat `%` as a format character. Bound values are not doubled; the driver does that. This is a driver concern, not a change to the payload.
 
-The reference `filtersql()` function rejects any of these keys when they appear **inside the payload object**. It cannot tell a named argument from a splat. Since 1.3.4 `filtersql(**payload)` on an ordinary body raises `TypeError` (`action`, `source` and the other payload fields are not parameters), but a dict that contains a real parameter name (`payload`, `dbms`, `scope`, `allowed_columns`, ...) still binds it. Unknown keys inside the payload object are ignored, so a misspelled policy key there (`allowed_column`) is not detected. Callers pass the payload as one object and the server configuration as named arguments: `filtersql(payload, dbms=..., scope=..., allowed_columns=...)`. Never unpack the client JSON into the call.
+The reference `filtersql()` function rejects any of these keys when they appear **inside the payload object**. It cannot tell a named argument from a splat. Since 1.3.4 `payload` is positional-only, so `filtersql(**d)` always raises `TypeError`; the remaining hazard is `filtersql(payload, **d)`, where a dict that contains a real parameter name (`dbms`, `scope`, `allowed_columns`, ...) binds it. Unknown keys inside the payload object are ignored, so a misspelled policy key there (`allowed_column`) is not detected. Callers pass the payload as one object and the server configuration as named arguments: `filtersql(payload, dbms=..., scope=..., allowed_columns=...)`. Never unpack the client JSON into the call.
 
 ---
 

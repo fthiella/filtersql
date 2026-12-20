@@ -4,7 +4,7 @@ Let a model describe a query without letting it write SQL.
 No API key, no server: the model is a stub that returns what a real one
 might, including the answers you do not want. Run it with:
 
-    pip install filtersql
+    pip install "filtersql>=1.3.4"
     python llm_guardrails.py
 """
 import json

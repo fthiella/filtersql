@@ -7,60 +7,58 @@
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
     <style>
-        body { 
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
-            padding: 40px; 
-            background: #121212; 
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            padding: 40px;
+            background: #121212;
             color: #e0e0e0;
         }
-        .container { 
-            max-width: 1200px; 
-            margin: 0 auto; 
-            background: #1e1e1e; 
-            padding: 30px; 
-            border-radius: 8px; 
-            box-shadow: 0 4px 15px rgba(0,0,0,0.6); 
-            border: 1px solid #333; 
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: #1e1e1e;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+            border: 1px solid #333;
         }
         h1 { color: #ffffff; margin-bottom: 5px; }
         .subtitle { color: #aaaaaa; margin-top: 0; margin-bottom: 20px; }
-        code { 
-            background: #2d2d2d; 
-            color: #9cdcfe; 
-            padding: 2px 6px; 
-            border-radius: 3px; 
-            font-size: 13px; 
-            border: 1px solid #444; 
+        code {
+            background: #2d2d2d;
+            color: #9cdcfe;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 13px;
+            border: 1px solid #444;
         }
 
-        /* --- Generic Badges (Status) --- */
         .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: bold; border: 1px solid transparent; letter-spacing: 0.5px; }
         .badge.active { background: #0e6320; color: #ffffff; border-color: #107c41; }
         .badge.inactive { background: #5c1b22; color: #ffb3b8; border-color: #a31515; }
+        .badge.pending { background: #848200; color: #ffffff; border-color: #a3a000; }
 
-        /* --- DataTables Base Dark Mode --- */
         table.dataTable { border-collapse: collapse !important; width: 100%; border-bottom: 1px solid #333; color: #d4d4d4; }
-        table.dataTable thead th { 
-            background-color: #252526; 
-            color: #cccccc; 
-            border-bottom: 2px solid #444 !important; 
-            padding: 12px 10px; 
+        table.dataTable thead th {
+            background-color: #252526;
+            color: #cccccc;
+            border-bottom: 2px solid #444 !important;
+            padding: 12px 10px;
             vertical-align: top;
         }
-        table.dataTable tbody td { 
-            padding: 14px 10px; 
-            border-bottom: 1px solid #333; 
+        table.dataTable tbody td {
+            padding: 14px 10px;
+            border-bottom: 1px solid #333;
             background-color: #1e1e1e;
-            color: #d4d4d4; 
+            color: #d4d4d4;
             vertical-align: middle;
         }
         table.dataTable tbody tr:hover td { background-color: #2a2d2e !important; transition: background 0.2s ease; }
 
-        /* DataTables surrounding elements */
-        .dataTables_wrapper .dataTables_info, 
+        .dataTables_wrapper .dataTables_info,
         .dataTables_wrapper .dataTables_length,
         .dataTables_wrapper .dataTables_processing { color: #aaaaaa !important; }
-        
+
         .dataTables_wrapper .dataTables_length select {
             background-color: #3c3c3c;
             color: #ffffff;
@@ -71,7 +69,6 @@
         }
         .dataTables_wrapper .dataTables_length select:focus { border-color: #007acc; }
 
-        /* Global Search Input Style */
         .dataTables_wrapper .dataTables_filter input {
             background: #1e1e1e;
             color: #d4d4d4;
@@ -86,7 +83,6 @@
             box-shadow: 0 0 0 1px #007acc;
         }
 
-        /* Dark Pagination */
         .dataTables_wrapper .dataTables_paginate { margin-top: 15px; }
         .dataTables_wrapper .dataTables_paginate .paginate_button {
             border-radius: 4px !important;
@@ -96,7 +92,7 @@
             color: #cccccc !important;
             font-weight: 500;
         }
-        .dataTables_wrapper .dataTables_paginate .paginate_button.current, 
+        .dataTables_wrapper .dataTables_paginate .paginate_button.current,
         .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
             background: #007acc !important;
             color: white !important;
@@ -114,7 +110,6 @@
             border: 1px solid transparent !important;
         }
 
-        /* --- Column Filters --- */
         .table-header-wrapper {
             display: flex;
             flex-direction: column;
@@ -146,7 +141,6 @@
             box-shadow: 0 0 0 1px #007acc;
         }
 
-        /* --- Filter Info & Reset Button --- */
         .filter-badge {
             padding: 4px 10px;
             border-radius: 12px;
@@ -156,7 +150,7 @@
         }
         .filter-badge.active { background: #0e6320; color: white; border: 1px solid #107c41; }
         .filter-badge.inactive { background: #2d2d2d; color: #888; border: 1px solid #444; }
-        
+
         .clear-filters-btn {
             background: #a31515;
             color: white;
@@ -170,43 +164,52 @@
             transition: background 0.2s;
         }
         .clear-filters-btn:hover { background: #c62828; }
-        .text-center { text-align: center; }
     </style>
 </head>
 <body>
 <div class="container">
     <h1>DataTables + filtersql</h1>
     <p class="subtitle">
-        Server-side processing with <code>filtersql</code> and column filters 
+        Server-side processing with <code>filtersql</code> and schema-driven columns
         <span id="filterInfo"></span>
     </p>
-    
-    <table id="usersTable" class="display" style="width:100%">
-        <thead>
-            <tr>
-                <th>ID</th>
-                <th>First Name</th>
-                <th>Last Name</th>
-                <th>Email</th>
-                <th>Age</th>
-                <th>Status</th>
-                <th>Role</th>
-            </tr>
-        </thead>
-    </table>
-    
+
+    <table id="usersTable" class="display" style="width:100%"></table>
+
     <div style="margin-top: 20px; font-size: 12px; color: #888; text-align: center;">
-        🔍 Search in any column using the header text boxes or the global search on the top right
+        Search in any column using the header inputs or the global search on the top right
     </div>
 </div>
 
 <script>
-$(document).ready(function() {
-    var table = $('#usersTable').DataTable({
+$(document).ready(async function() {
+    const source = 'users';
+    const res = await fetch('/api/' + source + '/schema');
+    if (!res.ok) {
+        alert('Failed to load schema for ' + source);
+        return;
+    }
+    const schema = await res.json();
+
+    const dtColumns = schema.fields.map(function(f) {
+        return {
+            data: f.field,
+            title: f.label || f.field,
+            render: f.field === 'status'
+                ? function(data) {
+                    const text = $.fn.dataTable.render.text().display(data);
+                    const cls = ['active', 'inactive', 'pending'].includes(data) ? data : 'inactive';
+                    return '<span class="badge ' + cls + '">' + text + '</span>';
+                }
+                : $.fn.dataTable.render.text()
+        };
+    });
+
+    $('#usersTable').DataTable({
         processing: true,
         serverSide: true,
         ajax: {
-            url: '/api/users',
+            url: '/api/' + schema.source,
             type: 'GET',
             dataType: 'json',
             error: function(xhr, error, thrown) {
@@ -214,22 +217,7 @@ $(document).ready(function() {
                 alert('Data loading error: ' + (xhr.responseJSON?.error || error));
             }
         },
-        columns: [
-            { data: 'id',         render: $.fn.dataTable.render.text() },
-            { data: 'first_name', render: $.fn.dataTable.render.text() },
-            { data: 'last_name',  render: $.fn.dataTable.render.text() },
-            { data: 'email',      render: $.fn.dataTable.render.text() },
-            { data: 'age',        render: $.fn.dataTable.render.text() },
-            {
-                data: 'status',
-                render: function(data) {
-                    return data === 'active'
-                        ? '<span class="badge active">Active</span>'
-                        : '<span class="badge inactive">Inactive</span>';
-                }
-            },
-            { data: 'role',       render: $.fn.dataTable.render.text() },
-        ],
+        columns: dtColumns,
         pageLength: 10,
         lengthMenu: [[5, 10, 25, 50, 100], [5, 10, 25, 50, 100]],
         language: {
@@ -252,33 +240,61 @@ $(document).ready(function() {
 
             api.columns().every(function(index) {
                 var column = this;
+                var fieldCfg = schema.fields[index];
                 var header = $(column.header());
 
                 var wrapper = $('<div class="table-header-wrapper"></div>');
-                var label = $('<span class="table-header-label"></span>').text(header.text().trim());
+                var label = $('<span class="table-header-label"></span>').text(fieldCfg.label || fieldCfg.field);
                 wrapper.append(label);
 
-                var input = $('<input type="text" class="column-filter" placeholder="Filter...">')
+                var control;
+                if (fieldCfg.type === 'select' && Array.isArray(fieldCfg.options)) {
+                    control = $('<select class="column-filter"></select>');
+                    control.append($('<option value="">All</option>'));
+                    fieldCfg.options.forEach(function(opt) {
+                        var oVal = typeof opt === 'object' ? opt.value : opt;
+                        var oLab = typeof opt === 'object' ? opt.label : opt;
+                        control.append($('<option></option>').val(oVal).text(oLab));
+                    });
+                } else {
+                    control = $('<input type="text" class="column-filter" placeholder="Filter...">');
+                }
+
+                var debounceTimer = null;
+                var applySearch = function(val) {
+                    if (column.search() !== val) {
+                        column.search(val).draw();
+                        updateFilterInfo();
+                    }
+                };
+
+                control
                     .val(column.search())
                     .appendTo(wrapper)
                     .on('click', function(e) {
                         e.stopPropagation();
-                    })
-                    .on('keyup change', function() {
-                        var val = $(this).val();
-                        if (column.search() !== val) {
-                            column.search(val).draw();
-                            updateFilterInfo();
-                        }
                     });
+
+                if (fieldCfg.type === 'select') {
+                    control.on('change', function() {
+                        applySearch($(this).val());
+                    });
+                } else {
+                    control.on('keyup change', function() {
+                        var val = $(this).val();
+                        clearTimeout(debounceTimer);
+                        debounceTimer = setTimeout(function() {
+                            applySearch(val);
+                        }, 350);
+                    });
+                }
 
                 header.empty().append(wrapper);
             });
 
             var filterInfo = $('#filterInfo');
-
             var badge = $('<span></span>').appendTo(filterInfo);
-            var clearBtn = $('<button class="clear-filters-btn">✕ Clear filters</button>')
+            $('<button class="clear-filters-btn">✕ Clear filters</button>')
                 .appendTo(filterInfo)
                 .on('click', function() {
                     api.state.clear();
@@ -298,7 +314,6 @@ $(document).ready(function() {
                         activeFilters++;
                     }
                 });
-
                 if (api.search() !== '') {
                     activeFilters++;
                 }

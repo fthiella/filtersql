@@ -64,6 +64,7 @@ MODEL = os.environ.get("MODEL", "gemini-3.1-flash-lite")
 # The model will *try* both (see the questions below). filtersql rejects them.
 
 TENANT_ID = 42
+MAX_ROWS = 100          # the model cannot ask for more (or omit the limit)
 
 ALLOWED_SOURCES = {"users"}
 
@@ -145,6 +146,10 @@ SCHEMA = {
     "required": ["source", "filters"],
 }
 
+# Note: numbers go in as strings because the demo database is SQLite, which
+# compares them numerically against an integer column. On other databases the
+# driver may reject a text bind there: type `value` accordingly.
+#
 # The model is told which columns *exist*. It is NOT told which ones are
 # allowed. That mirrors a real deployment: the DB has many columns, the
 # application layer decides which ones to expose.
@@ -186,8 +191,9 @@ def question_to_sql(question: str, ds: filtersql.Datasource):
     try:
         response = client.models.generate_content(
             model    = MODEL,
-            contents = f"{SYSTEM_INSTRUCTION}\n\nUser question: {question}",
+            contents = question,
             config   = types.GenerateContentConfig(
+                system_instruction = SYSTEM_INSTRUCTION,
                 response_mime_type = "application/json",
                 response_schema    = SCHEMA,
                 temperature        = 0.0,
@@ -216,6 +222,7 @@ def question_to_sql(question: str, ds: filtersql.Datasource):
             columns = DISPLAY_COLUMNS,
             filters = payload.get("filters"),
             order   = payload.get("order"),
+            limit   = {"length": MAX_ROWS},
         )
     except filtersql.ValidationError as e:  # includes InvalidIdentifierError
         print(f"\n[filtersql rejected the AI payload] {e}")
@@ -239,7 +246,8 @@ if __name__ == "__main__":
         )
 
     ds   = build_datasource()
-    conn = sqlite3.connect("demo.db")
+    # Read-only: the model can describe a query, never change data.
+    conn = sqlite3.connect("file:demo.db?mode=ro", uri=True)
 
     total = conn.execute("SELECT count(*) FROM users").fetchone()[0]
     mine  = conn.execute(

@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.5] - 2026-12-20
+
+### Added
+- **`max_limit`** (`Datasource` and `filtersql()`): server-side cap on the
+  rows of a `select()`. A payload with no `limit` gets the default page
+  instead of an unbounded query, and `limit.length` above the cap raises
+  `ValidationError`. Rejected from the payload like the other server-side
+  parameters.
+
+### Fixed
+- A non-string filter `operator` (`["="]`, `{}`) raised `TypeError:
+  unhashable type`; it now raises `ValidationError`.
+- A non-string `value_type` on a Postgres JSONB path raised
+  `AttributeError`; it now raises `ValidationError`.
+
+### Examples
+- Refactored `cursor_pagination.py`, `datatables_example.py`, and
+  `filtersql-form.js` around a shared declarative `schemas.py` with
+  startup validation, per-source `scope_column`, server-side field
+  validation, and name-based DataTables column mapping.
+
+### Documentation
+- README/SPECS: `filtersql(**d)` always raises `TypeError` since 1.3.4; the
+  call that still binds client-supplied policy keys is
+  `filtersql(payload, **d)`. Fixed a dead `blob/main` link.
+
 ## [1.3.4] - 2026-11-04
 
 ### Changed (breaking)

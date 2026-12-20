@@ -287,6 +287,7 @@ class Datasource:
         direction: str = None,
         placeholder: str = None,
         fts_language: str = None,
+        max_limit: int = None,
     ):
         """
         Datasource initialization
@@ -324,6 +325,15 @@ class Datasource:
 
         self.direction       = direction
         self.fts_language    = fts_language or 'english'
+
+        # Server-side cap on rows per select(). Unlike a payload `limit`, the
+        # client cannot omit it: with max_limit set, a missing `limit` is
+        # replaced by the defaults and `length` above the cap is rejected.
+        if max_limit is not None:
+            if (isinstance(max_limit, bool) or not isinstance(max_limit, int)
+                    or max_limit <= 0):
+                raise ConfigurationError("max_limit must be a positive integer.")
+        self.max_limit = max_limit
 
         self.placeholder = placeholder or DBMS_MAP[self.dbms]["placeholder"]
 
@@ -472,6 +482,8 @@ class Datasource:
         ]
 
         active_limit = limit if limit is not None else self.limit
+        if active_limit is None and self.max_limit is not None:
+            active_limit = {}
         limit = ""
         if active_limit is not None:
             if not isinstance(active_limit, dict):
@@ -995,6 +1007,10 @@ class Datasource:
 
         if not operator:
             raise ValidationError(f"Filter is missing required 'operator' key: {f}")
+        if not isinstance(operator, str):
+            raise ValidationError(
+                f"Filter operator must be a string, got {type(operator).__name__}."
+            )
         if 'field' not in f:
             raise ValidationError(f"Filter is missing required 'field' key: {f}")
         self._require_identifier_str(field, "Filter field")
@@ -1157,6 +1173,10 @@ class Datasource:
                 and value_type
                 and str(value_type).strip().lower() not in ('text',)
             ):
+                if not isinstance(value_type, str):
+                    raise ValidationError(
+                        f"value_type must be a string, got {type(value_type).__name__}."
+                    )
                 _, path = self._parse_jsonb_path(col)
                 if path:
                     cast_type = value_type.strip().lower()
@@ -1693,18 +1713,22 @@ class Datasource:
         start  = self._coerce_limit_int(raw_start,  "start")
         length = self._coerce_limit_int(raw_length, "length")
 
+        cap = MAX_LIMIT_LENGTH
+        if self.max_limit is not None:
+            cap = min(cap, self.max_limit)
+
         if start is None:
             start = 0
         if length is None:
-            length = DEFAULT_PAGE_LENGTH
+            length = min(DEFAULT_PAGE_LENGTH, cap)
 
         if start < 0:
             raise ValidationError("Limit 'start' cannot be negative.")
         if length <= 0:
             raise ValidationError("Limit 'length' must be greater than 0.")
-        if length > MAX_LIMIT_LENGTH:
+        if length > cap:
             raise ValidationError(
-                f"Limit 'length' cannot exceed {MAX_LIMIT_LENGTH}."
+                f"Limit 'length' cannot exceed {cap}."
             )
 
         limit_template = DBMS_MAP[kwargs["dbms"]].get("limit", "")
@@ -1723,6 +1747,7 @@ def filtersql(
     allowed_sources: set = None,
     placeholder: str = None,
     fts_language: str = None,
+    max_limit: int = None,
 ) -> tuple[str, list]:
     """
     Build a query from a payload dict.
@@ -1753,7 +1778,7 @@ def filtersql(
 
     for key in ['raw_source', 'allow_raw_source', 'allow_raw_fields',
                 'placeholder', 'dbms', 'scope', 'fts_language',
-                'allowed_columns', 'allowed_sources']:
+                'allowed_columns', 'allowed_sources', 'max_limit']:
         if key in data:
             raise ValidationError(f"'{key}' is a server-side configuration flag and cannot be set from the payload.")
 
@@ -1771,6 +1796,7 @@ def filtersql(
         direction=data.get('direction'),
         placeholder=placeholder,
         fts_language=fts_language,
+        max_limit=max_limit,
     )
 
     if action == 'select':
