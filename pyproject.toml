@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,12 +9,11 @@ description = "SQL Backend Library for AI, Datatables and Frontend Apps"
 authors = [
     { name = "Federico Thiella", email = "fthiella@gmail.com" }
 ]
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.9"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
@@ -22,15 +21,15 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Database",
     "Topic :: Software Development :: Libraries :: Python Modules"
 ]
 dependencies = []
 
 [project.optional-dependencies]
-pydantic = ["pydantic>=2"]
-examples = ["flask>=3.0"]
-dev = ["pytest", "pydantic>=2", "flask>=3.0"]
+examples = ["flask>=3.0", "pydantic>=2"]
+dev = ["pytest", "flask>=3.0", "pydantic>=2"]
 
 [project.urls]
 Homepage = "https://filtersql.org"

@@ -4,32 +4,63 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
-  build-and-publish:
-    name: Build and publish Python to PyPI
+  test:
+    name: Tests must pass first
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Build distributions
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.x"
+
+    - name: Release tag must match the package version
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      run: |
+        VERSION=$(python -c "import re, pathlib; print(re.search(r'__version__\s*=\s*[\"\']([^\"\']+)[\"\']', pathlib.Path('filtersql/__version__.py').read_text()).group(1))")
+        if [ "${TAG#v}" != "$VERSION" ]; then
+          echo "::error::Release tag '$TAG' does not match filtersql/__version__.py ('$VERSION')."
+          exit 1
+        fi
+        echo "Publishing filtersql $VERSION"
+
+    - name: Install pypa/build and twine
+      run: python -m pip install --upgrade build twine
+
+    - name: Build a binary wheel and a source tarball
+      run: python -m build
+
+    - name: Check the metadata
+      run: twine check --strict dist/*
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
       id-token: write
-      contents: read
-
     steps:
-    - uses: actions/checkout@v4
-
-    - name: Set up Python
-      uses: actions/setup-python@v5
+    - uses: actions/download-artifact@v8
       with:
-        python-version: "3.x"
-
-    - name: Install pypa/build
-      run: >-
-        python3 -m
-        pip install
-        build
-        --user
-
-    - name: Build a binary wheel and a source tarball
-      run: python3 -m build
+        name: dist
+        path: dist/
 
     - name: Publish package to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1

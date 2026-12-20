@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_call:   # lets publish.yml run the same tests before it publishes
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -19,20 +23,48 @@ jobs:
             python-version: "3.9"
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v6
       with:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies & package
       run: |
         python -m pip install --upgrade pip setuptools wheel
-        pip install --only-binary=:all: duckdb
         pip install pytest hypothesis sqlglot
         pip install -e .
+
+    - name: Install DuckDB (if a wheel exists for this Python)
+      run: |
+        pip install --only-binary=:all: duckdb \
+          || echo "::warning::no DuckDB wheel for Python ${{ matrix.python-version }}: DuckDB tests will be skipped"
 
     - name: Run tests
       run: |
         pytest filtersql/tests -v
+
+  package:
+    name: Package builds and installs
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.x"
+
+    - name: Build wheel and sdist
+      run: |
+        python -m pip install --upgrade build twine
+        python -m build
+
+    - name: Check the metadata
+      run: twine check --strict dist/*
+
+    - name: Install the wheel in a clean environment
+      run: |
+        python -m venv /tmp/clean
+        /tmp/clean/bin/pip install dist/*.whl
+        cd /tmp && /tmp/clean/bin/python -c "import filtersql; print('filtersql', filtersql.__version__)"
